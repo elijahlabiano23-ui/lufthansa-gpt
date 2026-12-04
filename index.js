@@ -1,61 +1,158 @@
-
 const {
   Client,
   GatewayIntentBits,
+  PermissionFlagsBits,
   REST,
   Routes,
-  SlashCommandBuilder
+  Events
 } = require("discord.js");
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
-const commands = [
-  new SlashCommandBuilder()
-    .setName("ping")
-    .setDescription("Check if Lufthansa GPT is online"),
+const TOKEN = process.env.DISCORD_TOKEN;
+const CLIENT_ID = process.env.CLIENT_ID;
+const GUILD_ID = process.env.GUILD_ID;
 
-  new SlashCommandBuilder()
-    .setName("help")
-    .setDescription("Show Lufthansa GPT commands")
-].map(command => command.toJSON());
+const ranks = [
+  // Executive
+  "👑 Owner",
+  "🏢 President",
+  "📋 Vice President",
+  "💼 Chief Executive Officer",
+  "💼 Chief Operating Officer",
+  "💰 Chief Financial Officer",
+  "⚖️ Chief Administrative Officer",
 
-const rest = new REST({ version: "10" })
-  .setToken(process.env.DISCORD_TOKEN);
+  // Operations
+  "🛫 Director of Operations",
+  "📋 Deputy Director of Operations",
+  "🎖️ Operations Manager",
+  "📑 Assistant Operations Manager",
+  "🗂️ Operations Supervisor",
+  "📌 Operations Officer",
 
-client.once("ready", async () => {
+  // Flight Crew
+  "👨‍🏫 Chief Pilot",
+  "🎓 Deputy Chief Pilot",
+  "⭐ Senior Captain",
+  "🥇 Training Captain",
+  "✈️ Captain",
+  "🧑‍✈️ First Officer",
+  "🛫 Junior First Officer",
+  "📚 Trainee Pilot",
+  "📖 Student Pilot",
+
+  // Training
+  "🎓 Head of Training",
+  "👨‍🏫 Training Manager",
+  "📋 Flight Instructor",
+  "📝 Assistant Instructor",
+  "🔰 Training Officer",
+
+  // Ground Operations
+  "🏢 Ground Operations Manager",
+  "🛬 Ground Supervisor",
+  "🧳 Ground Crew",
+  "🎧 Dispatcher",
+  "📡 ATC Coordinator",
+
+  // Human Resources
+  "👔 HR Director",
+  "📋 HR Manager",
+  "📝 HR Supervisor",
+  "🤝 Recruitment Officer",
+  "📄 HR Assistant",
+
+  // Special
+  "🏆 Flight Legend",
+  "🎖️ Honorary Captain",
+  "🌟 Distinguished Member",
+  "🔒 Retired Executive",
+  "⚜️ VIP Member"
+];
+
+client.once(Events.ClientReady, async () => {
   console.log(`${client.user.tag} is online!`);
 
-  try {
-    await rest.put(
-      Routes.applicationCommands(process.env.CLIENT_ID),
-      { body: commands }
-    );
+  const rest = new REST({ version: "10" }).setToken(TOKEN);
 
-    console.log("Slash commands registered!");
-  } catch (error) {
-    console.error(error);
-  }
+  await rest.put(
+    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
+    {
+      body: [{
+        name: "setup-ranks",
+        description: "Automatically create all Lufthansa airline ranks",
+        default_member_permissions:
+          PermissionFlagsBits.ManageRoles.toString()
+      }]
+    }
+  );
+
+  console.log("Rank command registered!");
 });
 
-client.on("interactionCreate", async interaction => {
+client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
 
-  if (interaction.commandName === "ping") {
-    await interaction.reply("✈️ Lufthansa GPT is operational!");
-  }
+  if (interaction.commandName === "setup-ranks") {
+    if (!interaction.memberPermissions.has(
+      PermissionFlagsBits.ManageRoles
+    )) {
+      return interaction.reply({
+        content: "You need Manage Roles permission!",
+        ephemeral: true
+      });
+    }
 
-  if (interaction.commandName === "help") {
-    await interaction.reply({
-      content:
-        "**✈️ Lufthansa GPT Commands**\n" +
-        "`/ping` - Check bot status\n" +
-        "`/help` - Show commands\n\n" +
-        "More pilot management features coming soon!",
-      ephemeral: true
-    });
+    await interaction.deferReply({ ephemeral: true });
+
+    const guild = interaction.guild;
+
+    if (!guild.members.me.permissions.has(
+      PermissionFlagsBits.ManageRoles
+    )) {
+      return interaction.editReply(
+        "I need Manage Roles permission!"
+      );
+    }
+
+    let created = 0;
+    let existing = 0;
+    let failed = 0;
+
+    for (const rank of ranks) {
+      const found = guild.roles.cache.find(
+        role => role.name === rank
+      );
+
+      if (found) {
+        existing++;
+        continue;
+      }
+
+      try {
+        await guild.roles.create({
+          name: rank,
+          reason: "Lufthansa GPT rank setup"
+        });
+
+        created++;
+      } catch (error) {
+        console.error(`Could not create ${rank}:`, error);
+        failed++;
+      }
+    }
+
+    await interaction.editReply(
+      `✈️ **Lufthansa GPT Rank Setup Complete!**\n\n` +
+      `✅ Created: ${created}\n` +
+      `♻️ Already existed: ${existing}\n` +
+      `❌ Failed: ${failed}\n` +
+      `🏆 Total ranks: ${ranks.length}`
+    );
   }
 });
 
-client.login(process.env.DISCORD_TOKEN);
+client.login(TOKEN);
