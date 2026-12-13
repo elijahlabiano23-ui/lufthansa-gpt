@@ -22,7 +22,7 @@ const client = new Client({
 });
 
 // ==========================================
-// DEPARTMENTS AND ROLE COLORS
+// DEPARTMENTS AND COLORS
 // ==========================================
 
 const departments = [
@@ -250,7 +250,67 @@ const departments = [
 ];
 
 // ==========================================
-// AUTOMATIC RANK PERMISSIONS
+// PERMISSION PRESETS
+// ==========================================
+
+const P = PermissionFlagsBits;
+
+// Basic member permissions
+const memberPermissions = [
+  P.ViewChannel,
+  P.SendMessages,
+  P.ReadMessageHistory,
+  P.EmbedLinks,
+  P.AttachFiles,
+  P.AddReactions,
+  P.UseApplicationCommands
+];
+
+// Senior and regular staff permissions
+const staffPermissions = [
+  ...memberPermissions,
+  P.CreatePublicThreads,
+  P.SendMessagesInThreads,
+  P.Connect,
+  P.Speak,
+  P.UseVAD
+];
+
+// Department Manager / Chief permissions
+const moderatorPermissions = [
+  ...memberPermissions,
+  P.ManageMessages,
+  P.PinMessages,
+  P.ModerateMembers,
+  P.ManageThreads,
+  P.ViewAuditLog,
+  P.CreatePublicThreads,
+  P.KickMembers
+];
+
+// Department Director / Deputy Director permissions
+const managerPermissions = [
+  ...moderatorPermissions,
+  P.ManageChannels,
+  P.ManageEvents,
+  P.CreateEvents,
+  P.ManageNicknames,
+  P.CreatePrivateThreads,
+  P.BypassSlowmode
+];
+
+// Executive permissions
+const executivePermissions = [
+  ...managerPermissions,
+  P.ManageGuild,
+  P.ManageRoles,
+  P.ManageWebhooks,
+  P.BanMembers,
+  P.ManageGuildExpressions
+];
+
+// ==========================================
+// AUTOMATIC RANK PERMISSION SELECTION
 // ==========================================
 
 function getRankPermissions(roleName) {
@@ -259,89 +319,59 @@ function getRankPermissions(roleName) {
     .replace(/[^\p{L}\p{N}\s]/gu, "")
     .trim();
 
-  // OWNER
+  // OWNER: FULL ADMINISTRATOR
   if (name === "owner") {
-    return [PermissionFlagsBits.Administrator];
+    return [P.Administrator];
   }
 
-  // EXECUTIVE LEADERSHIP
+  // EXECUTIVES
   if (
     name === "president" ||
     name === "vice president" ||
     name.includes("chief executive officer") ||
     name.includes("chief operating officer")
   ) {
-    return [
-      PermissionFlagsBits.ManageGuild,
-      PermissionFlagsBits.ManageChannels,
-      PermissionFlagsBits.ManageEvents,
-      PermissionFlagsBits.ViewAuditLog,
-      PermissionFlagsBits.ManageMessages,
-      PermissionFlagsBits.ModerateMembers
-    ];
+    return executivePermissions;
   }
 
-  // CFO
+  // CFO: BASIC STAFF ACCESS
   if (name.includes("chief financial officer")) {
-    return [];
+    return staffPermissions;
+  }
+
+  // DEPARTMENT DIRECTORS AND DEPUTIES
+  if (name.includes("director")) {
+    return managerPermissions;
   }
 
   // HEAD ADMINISTRATOR
   if (name.includes("head administrator")) {
     return [
-      PermissionFlagsBits.ManageChannels,
-      PermissionFlagsBits.ManageMessages,
-      PermissionFlagsBits.ModerateMembers,
-      PermissionFlagsBits.ViewAuditLog
+      ...moderatorPermissions,
+      P.BanMembers,
+      P.ManageChannels
     ];
   }
 
-  // SENIOR ADMINISTRATOR
-  if (name.includes("senior administrator")) {
-    return [
-      PermissionFlagsBits.ManageMessages,
-      PermissionFlagsBits.ModerateMembers,
-      PermissionFlagsBits.ViewAuditLog
-    ];
-  }
-
-  // ADMINISTRATOR
+  // OTHER ADMINISTRATORS
   if (name.includes("administrator")) {
     return [
-      PermissionFlagsBits.ManageMessages,
-      PermissionFlagsBits.ModerateMembers
+      ...moderatorPermissions,
+      P.BanMembers
     ];
   }
 
-  // MODERATION TEAM
-  if (
-    name.includes("head moderator") ||
-    name.includes("senior moderator") ||
-    name === "moderator"
-  ) {
+  // HEAD MODERATOR
+  if (name.includes("head moderator")) {
     return [
-      PermissionFlagsBits.ManageMessages,
-      PermissionFlagsBits.ModerateMembers
+      ...moderatorPermissions,
+      P.BanMembers
     ];
   }
 
-  if (
-    name.includes("junior moderator") ||
-    name.includes("trial moderator")
-  ) {
-    return [
-      PermissionFlagsBits.ManageMessages
-    ];
-  }
-
-  // DEPARTMENT DIRECTORS AND DEPUTY DIRECTORS
-  if (name.includes("director")) {
-    return [
-      PermissionFlagsBits.ManageMessages,
-      PermissionFlagsBits.ManageChannels,
-      PermissionFlagsBits.ManageEvents,
-      PermissionFlagsBits.ViewAuditLog
-    ];
+  // ALL OTHER MODERATORS
+  if (name.includes("moderator")) {
+    return moderatorPermissions;
   }
 
   // DEPARTMENT MANAGERS AND CHIEFS
@@ -349,15 +379,21 @@ function getRankPermissions(roleName) {
     name.includes("manager") ||
     name.includes("chief")
   ) {
-    return [
-      PermissionFlagsBits.ManageMessages,
-      PermissionFlagsBits.ModerateMembers,
-      PermissionFlagsBits.ViewAuditLog
-    ];
+    return moderatorPermissions;
   }
 
-  // ALL OTHER RANKS
-  return [];
+  // TRAINEES AND PASSENGERS
+  if (
+    name.includes("trainee") ||
+    name.includes("student") ||
+    name.includes("passenger") ||
+    name.includes("frequent flyer")
+  ) {
+    return memberPermissions;
+  }
+
+  // SENIOR AND REGULAR STAFF
+  return staffPermissions;
 }
 
 // ==========================================
@@ -367,14 +403,12 @@ function getRankPermissions(roleName) {
 const commands = [
   new SlashCommandBuilder()
     .setName("bulkroles")
-    .setDescription("Manage Lufthansa Discord roles.")
-    .setDefaultMemberPermissions(
-      PermissionFlagsBits.Administrator
-    )
+    .setDescription("Manage Lufthansa PTFS roles.")
+    .setDefaultMemberPermissions(P.Administrator)
     .addSubcommand(sub =>
       sub
         .setName("preview")
-        .setDescription("Preview all roles, colors and permissions.")
+        .setDescription("Preview roles, colors and permissions.")
     )
     .addSubcommand(sub =>
       sub
@@ -415,7 +449,7 @@ client.once(Events.ClientReady, async readyClient => {
   try {
     await registerCommands();
   } catch (error) {
-    console.error("Command registration error:", error);
+    console.error("Command registration failed:", error);
   }
 });
 
@@ -427,11 +461,7 @@ client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
   if (interaction.commandName !== "bulkroles") return;
 
-  if (
-    !interaction.memberPermissions?.has(
-      PermissionFlagsBits.Administrator
-    )
-  ) {
+  if (!interaction.memberPermissions?.has(P.Administrator)) {
     return interaction.reply({
       content: "You need Administrator permission to use this command.",
       ephemeral: true
@@ -463,17 +493,18 @@ client.on(Events.InteractionCreate, async interaction => {
     const lines = [...uniqueRoles.values()].map(role => {
       const permissions = role.permissions.length
         ? role.permissions.map(permission => {
-            const found = Object.entries(PermissionFlagsBits)
+            const found = Object.entries(P)
               .find(([, value]) => value === permission);
-
             return found ? found[0] : "Permission";
           }).join(", ")
-        : "No special server permissions";
+        : "No special permissions";
 
       return (
         `**${role.name}**\n` +
         `Department: ${role.department}\n` +
         `Color: #${role.color.toString(16).padStart(6, "0")}\n` +
+        `Display separately: ON\n` +
+        `Mentionable: ON\n` +
         `Permissions: ${permissions}`
       );
     });
@@ -508,7 +539,7 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 
   // ========================================
-  // CREATE AND UPDATE ROLES
+  // CREATE OR UPDATE ROLES
   // ========================================
 
   if (subcommand === "create") {
@@ -527,7 +558,7 @@ client.on(Events.InteractionCreate, async interaction => {
       const guild = await client.guilds.fetch(GUILD_ID);
       const botMember = await guild.members.fetchMe();
 
-      if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      if (!botMember.permissions.has(P.ManageRoles)) {
         return interaction.editReply(
           "I need Manage Roles permission."
         );
@@ -566,7 +597,7 @@ client.on(Events.InteractionCreate, async interaction => {
               existing.position >= botMember.roles.highest.position
             ) {
               failed.push(
-                `${roleData.name} (check bot role hierarchy)`
+                `${roleData.name} (move bot role higher)`
               );
               continue;
             }
@@ -574,7 +605,9 @@ client.on(Events.InteractionCreate, async interaction => {
             await existing.edit({
               color: roleData.color,
               permissions,
-              reason: "Lufthansa GPT automatic rank setup"
+              hoist: true,
+              mentionable: true,
+              reason: "Lufthansa GPT automatic role setup"
             });
 
             updated++;
@@ -583,7 +616,9 @@ client.on(Events.InteractionCreate, async interaction => {
               name: roleData.name,
               color: roleData.color,
               permissions,
-              reason: "Lufthansa GPT automatic rank setup"
+              hoist: true,
+              mentionable: true,
+              reason: "Lufthansa GPT automatic role setup"
             });
 
             created++;
@@ -609,7 +644,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (failed.length) {
         result +=
           "\n\n**Roles needing attention:**\n" +
-          failed.slice(0, 15).map(role => `• ${role}`).join("\n");
+          failed.slice(0, 20).map(role => `• ${role}`).join("\n");
       }
 
       await interaction.editReply(result);
