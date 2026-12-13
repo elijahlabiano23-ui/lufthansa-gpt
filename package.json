@@ -1,8 +1,8 @@
 
 {
-  "name": "lufthansa-role-maker",
+  "name": "lufthansa-gpt",
   "version": "1.0.0",
-  "description": "Lufthansa GPT Bulk Role Maker",
+  "description": "Lufthansa PTFS Discord role bot",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
