@@ -459,7 +459,15 @@ client.once(Events.ClientReady, async readyClient => {
 
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
-  if (interaction.commandName !== "bulkroles") return;
+
+if (
+  ["promote", "demote", "setrank", "rank", "ranks"]
+    .includes(interaction.commandName)
+) {
+  return handleRankCommand(interaction);
+}
+
+if (interaction.commandName !== "bulkroles") return;
 
   if (!interaction.memberPermissions?.has(P.Administrator)) {
     return interaction.reply({
