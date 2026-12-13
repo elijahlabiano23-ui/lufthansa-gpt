@@ -1,3 +1,4 @@
+
 require("dotenv").config();
 
 const {
@@ -6,13 +7,23 @@ const {
   REST,
   Routes,
   SlashCommandBuilder,
-  PermissionFlagsBits
+  PermissionFlagsBits,
+  MessageFlags,
+  Events
 } = require("discord.js");
+
+// Check required environment variables
+const { DISCORD_TOKEN, CLIENT_ID, GUILD_ID } = process.env;
+
+if (!DISCORD_TOKEN || !CLIENT_ID || !GUILD_ID) {
+  throw new Error("Missing DISCORD_TOKEN, CLIENT_ID, or GUILD_ID in Railway Variables.");
+}
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
+// DEPARTMENT ROLE LIST
 const departments = [
   {
     name: "Executive Leadership",
@@ -60,7 +71,9 @@ const departments = [
       "Experienced Pilot",
       "Certified Pilot",
       "Registered Pilot",
-      "Junior Pilot"
+      "Junior Pilot",
+      "Trainee Pilot",
+      "Student Pilot"
     ]
   },
   {
@@ -219,6 +232,7 @@ const departments = [
   }
 ];
 
+// Permission presets
 function getPermissions(name) {
   if (
     name === "🛡️ Head Administrator" ||
@@ -236,110 +250,159 @@ function getPermissions(name) {
     name === "Senior Moderator" ||
     name === "Moderator"
   ) {
-    return [
-      PermissionFlagsBits.ManageMessages
-    ];
+    return [PermissionFlagsBits.ManageMessages];
   }
 
   return [];
 }
 
+// Slash commands
 const command = new SlashCommandBuilder()
   .setName("bulkroles")
-  .setDescription("Lufthansa GPT bulk role maker")
-  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-  .addSubcommand(sub =>
-    sub.setName("preview")
-      .setDescription("Preview all roles")
+  .setDescription("Lufthansa GPT role management")
+  .setDefaultMemberPermissions(
+    PermissionFlagsBits.Administrator
   )
   .addSubcommand(sub =>
-    sub.setName("create")
-      .setDescription("Create all roles")
+    sub
+      .setName("preview")
+      .setDescription("Preview all Lufthansa roles")
+  )
+  .addSubcommand(sub =>
+    sub
+      .setName("create")
+      .setDescription("Create all Lufthansa roles")
       .addBooleanOption(option =>
-        option.setName("confirm")
+        option
+          .setName("confirm")
           .setDescription("Confirm role creation")
           .setRequired(true)
       )
   );
 
-const rest = new REST({ version: "10" })
-  .setToken(process.env.DISCORD_TOKEN);
-
-client.once("ready", async () => {
-  console.log(`Logged in as ${client.user.tag}`);
+// Register commands
+async function registerCommands() {
+  const rest = new REST({ version: "10" })
+    .setToken(DISCORD_TOKEN);
 
   await rest.put(
-    Routes.applicationGuildCommands(
-      process.env.CLIENT_ID,
-      process.env.GUILD_ID
-    ),
+    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
     { body: [command.toJSON()] }
   );
 
   console.log("Commands registered!");
+}
+
+// Bot ready
+client.once(Events.ClientReady, async readyClient => {
+  console.log(`Logged in as ${readyClient.user.tag}`);
+
+  try {
+    await registerCommands();
+  } catch (error) {
+    console.error("COMMAND REGISTRATION ERROR:", error);
+  }
 });
 
-client.on("interactionCreate", async interaction => {
+// Interaction handler
+client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
   if (interaction.commandName !== "bulkroles") return;
 
-  if (!interaction.memberPermissions.has(
+  if (!interaction.memberPermissions?.has(
     PermissionFlagsBits.Administrator
   )) {
     return interaction.reply({
-      content: "Administrator permission required.",
-      ephemeral: true
+      content: "You need Administrator permission to use this command.",
+      flags: MessageFlags.Ephemeral
     });
   }
 
   const action = interaction.options.getSubcommand();
 
+  // PREVIEW
   if (action === "preview") {
-    const pages = departments.map(department =>
-      `**${department.name}**\n` +
-      department.roles.map(role => `• ${role}`).join("\n")
-    );
-
-    await interaction.reply({
-      content: "**Lufthansa GPT – Role Preview**",
-      ephemeral: true
+    await interaction.deferReply({
+      flags: MessageFlags.Ephemeral
     });
 
-    for (const page of pages) {
+    for (const department of departments) {
+      const content =
+        `**${department.name}**\n` +
+        department.roles.map(role => `• ${role}`).join("\n");
+
       await interaction.followUp({
-        content: page,
-        ephemeral: true
+        content,
+        flags: MessageFlags.Ephemeral
       });
     }
+
+    return interaction.editReply(
+      "✅ Lufthansa GPT role preview completed."
+    );
   }
 
+  // CREATE
   if (action === "create") {
-    if (!interaction.options.getBoolean("confirm")) {
+    const confirm = interaction.options.getBoolean("confirm");
+
+    if (!confirm) {
       return interaction.reply({
-        content: "Creation cancelled.",
-        ephemeral: true
+        content: "Role creation cancelled.",
+        flags: MessageFlags.Ephemeral
       });
     }
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({
+      flags: MessageFlags.Ephemeral
+    });
 
-    const guildId = interaction.guildId;
     let created = 0;
     let skipped = 0;
 
     try {
-  if (!guildId) {
-    return interaction.editReply("This command must be used inside a server.");
-  }
+      // Fetch the configured server directly
+      const guild = await client.guilds.fetch(GUILD_ID);
 
-  const guild = interaction.guild ?? await client.guilds.fetch(guildId);
+      if (!guild) {
+        throw new Error("Test server could not be found.");
+      }
 
-  const existing = await guild.roles.fetch();
+      // Check bot permissions
+      const botMember = await guild.members.fetchMe();
+
+      if (!botMember.permissions.has(
+        PermissionFlagsBits.ManageRoles
+      )) {
+        throw new Error(
+          "The bot needs the Manage Roles permission."
+        );
+      }
+
+      // Fetch existing roles
+      const existingRoles = await guild.roles.fetch();
+
       const existingNames = new Set(
-        existing.map(role => role.name)
+        existingRoles.map(role => role.name)
       );
 
+      // Create department separators and roles
       for (const department of departments) {
+        const separatorName = `━━━━ ${department.name} ━━━━`;
+
+        if (!existingNames.has(separatorName)) {
+          await guild.roles.create({
+            name: separatorName,
+            permissions: [],
+            reason: "Lufthansa GPT department separator"
+          });
+
+          existingNames.add(separatorName);
+          created++;
+        } else {
+          skipped++;
+        }
+
         for (const name of department.roles) {
           if (existingNames.has(name)) {
             skipped++;
@@ -349,7 +412,7 @@ client.on("interactionCreate", async interaction => {
           await guild.roles.create({
             name,
             permissions: getPermissions(name),
-            reason: "Lufthansa GPT bulk role setup"
+            reason: "Lufthansa GPT bulk role creation"
           });
 
           existingNames.add(name);
@@ -358,21 +421,38 @@ client.on("interactionCreate", async interaction => {
       }
 
       await interaction.editReply(
-        `✅ Role creation finished!\n` +
+        `✅ **Lufthansa GPT role creation completed!**\n\n` +
         `Created: ${created}\n` +
         `Already existed: ${skipped}\n` +
         `Departments: ${departments.length}\n\n` +
-        `Please check role positions in Server Settings.`
+        `Please review the role hierarchy in Server Settings.`
+      );
+
+      console.log(
+        `Role setup completed. Created: ${created}, Skipped: ${skipped}`
       );
 
     } catch (error) {
-      console.error(error);
+      console.error("ROLE CREATION ERROR:", error);
 
       await interaction.editReply(
-        `⚠️ Error: ${error.message}\nCreated before error: ${created}`
+        `⚠️ **Role creation failed.**\n\n` +
+        `Error: ${error.message}\n` +
+        `Roles created before error: ${created}\n\n` +
+        `Check Railway logs for details.`
       );
     }
   }
 });
 
-client.login(process.env.DISCORD_TOKEN);
+// Handle unexpected errors
+client.on("error", error => {
+  console.error("DISCORD CLIENT ERROR:", error);
+});
+
+process.on("unhandledRejection", error => {
+  console.error("UNHANDLED ERROR:", error);
+});
+
+// Start bot
+client.login(DISCORD_TOKEN);
