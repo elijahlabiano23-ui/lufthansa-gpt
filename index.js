@@ -4,32 +4,31 @@ require("dotenv").config();
 const {
   Client,
   GatewayIntentBits,
+  Events,
   REST,
   Routes,
   SlashCommandBuilder,
-  PermissionFlagsBits,
-  MessageFlags,
-  Events
+  PermissionFlagsBits
 } = require("discord.js");
 
-// ENVIRONMENT VARIABLES
 const { DISCORD_TOKEN, CLIENT_ID, GUILD_ID } = process.env;
 
 if (!DISCORD_TOKEN || !CLIENT_ID || !GUILD_ID) {
-  throw new Error(
-    "Missing DISCORD_TOKEN, CLIENT_ID, or GUILD_ID in Railway Variables."
-  );
+  throw new Error("Missing DISCORD_TOKEN, CLIENT_ID or GUILD_ID.");
 }
 
-// DISCORD CLIENT
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
-// ALL DEPARTMENTS AND ROLES
+// ==========================================
+// DEPARTMENTS AND ROLE COLORS
+// ==========================================
+
 const departments = [
   {
     name: "Executive Leadership",
+    color: 0xE6B422,
     roles: [
       "👑 Owner",
       "🏢 President",
@@ -41,6 +40,7 @@ const departments = [
   },
   {
     name: "Moderation & Administration",
+    color: 0xD93636,
     roles: [
       "🛡️ Head Administrator",
       "Senior Administrator",
@@ -54,6 +54,7 @@ const departments = [
   },
   {
     name: "Flight Operations",
+    color: 0x2878D0,
     roles: [
       "🛫 Director of Flight Operations",
       "Deputy Director of Flight Operations",
@@ -69,6 +70,7 @@ const departments = [
   },
   {
     name: "Pilot Ranks",
+    color: 0x55B9E8,
     roles: [
       "✈️ Senior Pilot",
       "Experienced Pilot",
@@ -80,7 +82,8 @@ const departments = [
     ]
   },
   {
-    name: "Air Traffic Control (ATC)",
+    name: "Air Traffic Control",
+    color: 0x9146C8,
     roles: [
       "🎧 ATC Director",
       "Deputy ATC Director",
@@ -94,6 +97,7 @@ const departments = [
   },
   {
     name: "Cabin Crew",
+    color: 0xE879B9,
     roles: [
       "🛎️ Cabin Crew Director",
       "Deputy Cabin Crew Director",
@@ -107,6 +111,7 @@ const departments = [
   },
   {
     name: "Aircraft Maintenance",
+    color: 0xE58A32,
     roles: [
       "🔧 Maintenance Director",
       "Deputy Maintenance Director",
@@ -120,6 +125,7 @@ const departments = [
   },
   {
     name: "Ground Crew",
+    color: 0xD6B832,
     roles: [
       "🦺 Ground Operations Director",
       "Deputy Ground Operations Director",
@@ -133,6 +139,7 @@ const departments = [
   },
   {
     name: "Airport Operations",
+    color: 0x28A99A,
     roles: [
       "🏢 Airport Operations Director",
       "Deputy Airport Operations Director",
@@ -146,6 +153,7 @@ const departments = [
   },
   {
     name: "Cargo and Logistics",
+    color: 0x95633F,
     roles: [
       "📦 Cargo Director",
       "Deputy Cargo Director",
@@ -159,6 +167,7 @@ const departments = [
   },
   {
     name: "Airport Security",
+    color: 0x8B3030,
     roles: [
       "🛡️ Security Director",
       "Deputy Security Director",
@@ -172,6 +181,7 @@ const departments = [
   },
   {
     name: "Aviation Media",
+    color: 0xC34AB5,
     roles: [
       "🎥 Media Director",
       "Deputy Media Director",
@@ -185,6 +195,7 @@ const departments = [
   },
   {
     name: "Planespotters",
+    color: 0x45A85A,
     roles: [
       "📸 Planespotting Director",
       "Deputy Planespotting Director",
@@ -198,6 +209,7 @@ const departments = [
   },
   {
     name: "Passenger Services",
+    color: 0x36BFC5,
     roles: [
       "🧳 Passenger Services Director",
       "Deputy Passenger Services Director",
@@ -211,6 +223,7 @@ const departments = [
   },
   {
     name: "Emergency Services",
+    color: 0xE85D35,
     roles: [
       "🚨 Emergency Services Director",
       "Deputy Emergency Services Director",
@@ -224,6 +237,7 @@ const departments = [
   },
   {
     name: "Passenger Ranks",
+    color: 0x929292,
     roles: [
       "🧳 VIP Passenger",
       "Business Class Passenger",
@@ -235,203 +249,383 @@ const departments = [
   }
 ];
 
-// SLASH COMMAND
-const command = new SlashCommandBuilder()
-  .setName("bulkroles")
-  .setDescription("Lufthansa GPT role management")
-  .setDefaultMemberPermissions(
-    PermissionFlagsBits.Administrator
-  )
-  .addSubcommand(sub =>
-    sub
-      .setName("preview")
-      .setDescription("Preview all Lufthansa roles")
-  )
-  .addSubcommand(sub =>
-    sub
-      .setName("create")
-      .setDescription("Create all Lufthansa roles")
-      .addBooleanOption(option =>
-        option
-          .setName("confirm")
-          .setDescription("Confirm role creation")
-          .setRequired(true)
-      )
-  );
+// ==========================================
+// AUTOMATIC RANK PERMISSIONS
+// ==========================================
 
-// REGISTER COMMAND
+function getRankPermissions(roleName) {
+  const name = roleName
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
+    .trim();
+
+  // OWNER
+  if (name === "owner") {
+    return [PermissionFlagsBits.Administrator];
+  }
+
+  // EXECUTIVE LEADERSHIP
+  if (
+    name === "president" ||
+    name === "vice president" ||
+    name.includes("chief executive officer") ||
+    name.includes("chief operating officer")
+  ) {
+    return [
+      PermissionFlagsBits.ManageGuild,
+      PermissionFlagsBits.ManageChannels,
+      PermissionFlagsBits.ManageEvents,
+      PermissionFlagsBits.ViewAuditLog,
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ModerateMembers
+    ];
+  }
+
+  // CFO
+  if (name.includes("chief financial officer")) {
+    return [];
+  }
+
+  // HEAD ADMINISTRATOR
+  if (name.includes("head administrator")) {
+    return [
+      PermissionFlagsBits.ManageChannels,
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ModerateMembers,
+      PermissionFlagsBits.ViewAuditLog
+    ];
+  }
+
+  // SENIOR ADMINISTRATOR
+  if (name.includes("senior administrator")) {
+    return [
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ModerateMembers,
+      PermissionFlagsBits.ViewAuditLog
+    ];
+  }
+
+  // ADMINISTRATOR
+  if (name.includes("administrator")) {
+    return [
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ModerateMembers
+    ];
+  }
+
+  // MODERATION TEAM
+  if (
+    name.includes("head moderator") ||
+    name.includes("senior moderator") ||
+    name === "moderator"
+  ) {
+    return [
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ModerateMembers
+    ];
+  }
+
+  if (
+    name.includes("junior moderator") ||
+    name.includes("trial moderator")
+  ) {
+    return [
+      PermissionFlagsBits.ManageMessages
+    ];
+  }
+
+  // DEPARTMENT DIRECTORS AND DEPUTY DIRECTORS
+  if (name.includes("director")) {
+    return [
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ManageChannels,
+      PermissionFlagsBits.ManageEvents,
+      PermissionFlagsBits.ViewAuditLog
+    ];
+  }
+
+  // DEPARTMENT MANAGERS AND CHIEFS
+  if (
+    name.includes("manager") ||
+    name.includes("chief")
+  ) {
+    return [
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ModerateMembers,
+      PermissionFlagsBits.ViewAuditLog
+    ];
+  }
+
+  // ALL OTHER RANKS
+  return [];
+}
+
+// ==========================================
+// SLASH COMMANDS
+// ==========================================
+
+const commands = [
+  new SlashCommandBuilder()
+    .setName("bulkroles")
+    .setDescription("Manage Lufthansa Discord roles.")
+    .setDefaultMemberPermissions(
+      PermissionFlagsBits.Administrator
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("preview")
+        .setDescription("Preview all roles, colors and permissions.")
+    )
+    .addSubcommand(sub =>
+      sub
+        .setName("create")
+        .setDescription("Create or update all roles.")
+        .addBooleanOption(option =>
+          option
+            .setName("confirm")
+            .setDescription("Confirm role setup.")
+            .setRequired(true)
+        )
+    )
+].map(command => command.toJSON());
+
+// ==========================================
+// REGISTER COMMANDS
+// ==========================================
+
 async function registerCommands() {
   const rest = new REST({ version: "10" })
     .setToken(DISCORD_TOKEN);
 
   await rest.put(
     Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-    { body: [command.toJSON()] }
+    { body: commands }
   );
 
   console.log("Commands registered!");
 }
 
+// ==========================================
 // BOT READY
+// ==========================================
+
 client.once(Events.ClientReady, async readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}`);
 
   try {
     await registerCommands();
   } catch (error) {
-    console.error("COMMAND REGISTRATION ERROR:", error);
+    console.error("Command registration error:", error);
   }
 });
 
-// INTERACTIONS
+// ==========================================
+// INTERACTION HANDLER
+// ==========================================
+
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
   if (interaction.commandName !== "bulkroles") return;
 
-  if (!interaction.memberPermissions?.has(
-    PermissionFlagsBits.Administrator
-  )) {
+  if (
+    !interaction.memberPermissions?.has(
+      PermissionFlagsBits.Administrator
+    )
+  ) {
     return interaction.reply({
       content: "You need Administrator permission to use this command.",
-      flags: MessageFlags.Ephemeral
+      ephemeral: true
     });
   }
 
-  const action = interaction.options.getSubcommand();
+  const subcommand = interaction.options.getSubcommand();
 
+  // ========================================
   // PREVIEW
-  if (action === "preview") {
-    await interaction.deferReply({
-      flags: MessageFlags.Ephemeral
-    });
+  // ========================================
+
+  if (subcommand === "preview") {
+    const uniqueRoles = new Map();
 
     for (const department of departments) {
-      const content =
-        `**${department.name}**\n` +
-        department.roles.map(role => `• ${role}`).join("\n");
+      for (const roleName of department.roles) {
+        if (!uniqueRoles.has(roleName)) {
+          uniqueRoles.set(roleName, {
+            name: roleName,
+            department: department.name,
+            color: department.color,
+            permissions: getRankPermissions(roleName)
+          });
+        }
+      }
+    }
 
+    const lines = [...uniqueRoles.values()].map(role => {
+      const permissions = role.permissions.length
+        ? role.permissions.map(permission => {
+            const found = Object.entries(PermissionFlagsBits)
+              .find(([, value]) => value === permission);
+
+            return found ? found[0] : "Permission";
+          }).join(", ")
+        : "No special server permissions";
+
+      return (
+        `**${role.name}**\n` +
+        `Department: ${role.department}\n` +
+        `Color: #${role.color.toString(16).padStart(6, "0")}\n` +
+        `Permissions: ${permissions}`
+      );
+    });
+
+    const chunks = [];
+    let current = "";
+
+    for (const line of lines) {
+      if ((current + "\n\n" + line).length > 1800) {
+        chunks.push(current);
+        current = line;
+      } else {
+        current += current ? "\n\n" + line : line;
+      }
+    }
+
+    if (current) chunks.push(current);
+
+    await interaction.reply({
+      content: `Preview: ${uniqueRoles.size} unique roles across ${departments.length} departments.`,
+      ephemeral: true
+    });
+
+    for (const chunk of chunks) {
       await interaction.followUp({
-        content,
-        flags: MessageFlags.Ephemeral
+        content: chunk,
+        ephemeral: true
       });
     }
 
-    return interaction.editReply(
-      "✅ Lufthansa GPT role preview completed."
-    );
+    return;
   }
 
-  // CREATE ROLES
-  if (action === "create") {
+  // ========================================
+  // CREATE AND UPDATE ROLES
+  // ========================================
+
+  if (subcommand === "create") {
     const confirm = interaction.options.getBoolean("confirm");
 
     if (!confirm) {
       return interaction.reply({
-        content: "Role creation cancelled.",
-        flags: MessageFlags.Ephemeral
+        content: "Set confirm to True to continue.",
+        ephemeral: true
       });
     }
 
-    await interaction.deferReply({
-      flags: MessageFlags.Ephemeral
-    });
-
-    let created = 0;
-    let skipped = 0;
+    await interaction.deferReply({ ephemeral: true });
 
     try {
-      // FETCH TEST SERVER
       const guild = await client.guilds.fetch(GUILD_ID);
-
-      console.log(`Connected to server: ${guild.name}`);
-
-      // CHECK BOT PERMISSIONS
       const botMember = await guild.members.fetchMe();
 
-      if (!botMember.permissions.has(
-        PermissionFlagsBits.ManageRoles
-      )) {
-        throw new Error(
-          "The bot needs Manage Roles permission."
+      if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+        return interaction.editReply(
+          "I need Manage Roles permission."
         );
       }
 
-      // FETCH EXISTING ROLES
       const existingRoles = await guild.roles.fetch();
+      const uniqueRoles = new Map();
 
-      const existingNames = new Set(
-        existingRoles.map(role => role.name)
-      );
-
-      // CREATE EACH DEPARTMENT
       for (const department of departments) {
-        const separatorName =
-          `━━━━ ${department.name} ━━━━`;
-
-        if (!existingNames.has(separatorName)) {
-          await guild.roles.create({
-            name: separatorName,
-            permissions: [],
-            reason: "Lufthansa GPT department separator"
-          });
-
-          existingNames.add(separatorName);
-          created++;
-        } else {
-          skipped++;
-        }
-
-        // CREATE DEPARTMENT ROLES
-        for (const name of department.roles) {
-          if (existingNames.has(name)) {
-            skipped++;
-            continue;
+        for (const roleName of department.roles) {
+          if (!uniqueRoles.has(roleName)) {
+            uniqueRoles.set(roleName, {
+              name: roleName,
+              color: department.color
+            });
           }
-
-          await guild.roles.create({
-            name: name,
-            permissions: [],
-            reason: "Lufthansa GPT bulk role creation"
-          });
-
-          existingNames.add(name);
-          created++;
         }
       }
 
-      await interaction.editReply(
-        `✅ **ROLE CREATION COMPLETED!**\n\n` +
-        `Created: ${created}\n` +
-        `Already existed: ${skipped}\n` +
-        `Departments: ${departments.length}\n\n` +
-        `All new roles have no permissions by default.`
-      );
+      let created = 0;
+      let updated = 0;
+      const failed = [];
 
-      console.log(
-        `Role setup completed. Created: ${created}, Skipped: ${skipped}`
-      );
+      for (const roleData of uniqueRoles.values()) {
+        const existing = existingRoles.find(
+          role => role.name === roleData.name
+        );
+
+        const permissions = getRankPermissions(roleData.name);
+
+        try {
+          if (existing) {
+            if (
+              existing.managed ||
+              existing.id === guild.id ||
+              existing.position >= botMember.roles.highest.position
+            ) {
+              failed.push(
+                `${roleData.name} (check bot role hierarchy)`
+              );
+              continue;
+            }
+
+            await existing.edit({
+              color: roleData.color,
+              permissions,
+              reason: "Lufthansa GPT automatic rank setup"
+            });
+
+            updated++;
+          } else {
+            await guild.roles.create({
+              name: roleData.name,
+              color: roleData.color,
+              permissions,
+              reason: "Lufthansa GPT automatic rank setup"
+            });
+
+            created++;
+          }
+        } catch (error) {
+          console.error(
+            `Failed to configure ${roleData.name}:`,
+            error
+          );
+
+          failed.push(roleData.name);
+        }
+      }
+
+      let result =
+        `**Lufthansa GPT role setup complete!**\n\n` +
+        `Departments: ${departments.length}\n` +
+        `Unique roles: ${uniqueRoles.size}\n` +
+        `Created: ${created}\n` +
+        `Updated: ${updated}\n` +
+        `Failed: ${failed.length}`;
+
+      if (failed.length) {
+        result +=
+          "\n\n**Roles needing attention:**\n" +
+          failed.slice(0, 15).map(role => `• ${role}`).join("\n");
+      }
+
+      await interaction.editReply(result);
 
     } catch (error) {
-      console.error("ROLE CREATION ERROR:", error);
+      console.error("Role setup error:", error);
 
       await interaction.editReply(
-        `⚠️ **ROLE CREATION FAILED**\n\n` +
-        `Error: ${error.message}\n` +
-        `Created before error: ${created}\n` +
-        `Already existed: ${skipped}`
+        "Role setup failed. Check Railway deployment logs."
       );
     }
   }
 });
 
-// ERROR HANDLING
-client.on("error", error => {
-  console.error("DISCORD CLIENT ERROR:", error);
-});
-
-process.on("unhandledRejection", error => {
-  console.error("UNHANDLED ERROR:", error);
-});
-
+// ==========================================
 // LOGIN
+// ==========================================
+
 client.login(DISCORD_TOKEN);
