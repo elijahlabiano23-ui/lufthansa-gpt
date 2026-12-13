@@ -323,12 +323,18 @@ client.on("interactionCreate", async interaction => {
 
     await interaction.deferReply({ ephemeral: true });
 
-    const guild = interaction.guild;
+    const guildId = interaction.guildId;
     let created = 0;
     let skipped = 0;
 
     try {
-      const existing = await guild.roles.fetch();
+  if (!guildId) {
+    return interaction.editReply("This command must be used inside a server.");
+  }
+
+  const guild = interaction.guild ?? await client.guilds.fetch(guildId);
+
+  const existing = await guild.roles.fetch();
       const existingNames = new Set(
         existing.map(role => role.name)
       );
