@@ -12,18 +12,21 @@ const {
   Events
 } = require("discord.js");
 
-// Check required environment variables
+// ENVIRONMENT VARIABLES
 const { DISCORD_TOKEN, CLIENT_ID, GUILD_ID } = process.env;
 
 if (!DISCORD_TOKEN || !CLIENT_ID || !GUILD_ID) {
-  throw new Error("Missing DISCORD_TOKEN, CLIENT_ID, or GUILD_ID in Railway Variables.");
+  throw new Error(
+    "Missing DISCORD_TOKEN, CLIENT_ID, or GUILD_ID in Railway Variables."
+  );
 }
 
+// DISCORD CLIENT
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
-// DEPARTMENT ROLE LIST
+// ALL DEPARTMENTS AND ROLES
 const departments = [
   {
     name: "Executive Leadership",
@@ -232,31 +235,7 @@ const departments = [
   }
 ];
 
-// Permission presets
-function getPermissions(name) {
-  if (
-    name === "🛡️ Head Administrator" ||
-    name === "Senior Administrator" ||
-    name === "Head Moderator"
-  ) {
-    return [
-      PermissionFlagsBits.ManageMessages,
-      PermissionFlagsBits.ModerateMembers
-    ];
-  }
-
-  if (
-    name === "Administrator" ||
-    name === "Senior Moderator" ||
-    name === "Moderator"
-  ) {
-    return [PermissionFlagsBits.ManageMessages];
-  }
-
-  return [];
-}
-
-// Slash commands
+// SLASH COMMAND
 const command = new SlashCommandBuilder()
   .setName("bulkroles")
   .setDescription("Lufthansa GPT role management")
@@ -280,7 +259,7 @@ const command = new SlashCommandBuilder()
       )
   );
 
-// Register commands
+// REGISTER COMMAND
 async function registerCommands() {
   const rest = new REST({ version: "10" })
     .setToken(DISCORD_TOKEN);
@@ -293,7 +272,7 @@ async function registerCommands() {
   console.log("Commands registered!");
 }
 
-// Bot ready
+// BOT READY
 client.once(Events.ClientReady, async readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}`);
 
@@ -304,7 +283,7 @@ client.once(Events.ClientReady, async readyClient => {
   }
 });
 
-// Interaction handler
+// INTERACTIONS
 client.on(Events.InteractionCreate, async interaction => {
   if (!interaction.isChatInputCommand()) return;
   if (interaction.commandName !== "bulkroles") return;
@@ -342,7 +321,7 @@ client.on(Events.InteractionCreate, async interaction => {
     );
   }
 
-  // CREATE
+  // CREATE ROLES
   if (action === "create") {
     const confirm = interaction.options.getBoolean("confirm");
 
@@ -361,34 +340,33 @@ client.on(Events.InteractionCreate, async interaction => {
     let skipped = 0;
 
     try {
-      // Fetch the configured server directly
+      // FETCH TEST SERVER
       const guild = await client.guilds.fetch(GUILD_ID);
 
-      if (!guild) {
-        throw new Error("Test server could not be found.");
-      }
+      console.log(`Connected to server: ${guild.name}`);
 
-      // Check bot permissions
+      // CHECK BOT PERMISSIONS
       const botMember = await guild.members.fetchMe();
 
       if (!botMember.permissions.has(
         PermissionFlagsBits.ManageRoles
       )) {
         throw new Error(
-          "The bot needs the Manage Roles permission."
+          "The bot needs Manage Roles permission."
         );
       }
 
-      // Fetch existing roles
+      // FETCH EXISTING ROLES
       const existingRoles = await guild.roles.fetch();
 
       const existingNames = new Set(
         existingRoles.map(role => role.name)
       );
 
-      // Create department separators and roles
+      // CREATE EACH DEPARTMENT
       for (const department of departments) {
-        const separatorName = `━━━━ ${department.name} ━━━━`;
+        const separatorName =
+          `━━━━ ${department.name} ━━━━`;
 
         if (!existingNames.has(separatorName)) {
           await guild.roles.create({
@@ -403,6 +381,7 @@ client.on(Events.InteractionCreate, async interaction => {
           skipped++;
         }
 
+        // CREATE DEPARTMENT ROLES
         for (const name of department.roles) {
           if (existingNames.has(name)) {
             skipped++;
@@ -410,8 +389,8 @@ client.on(Events.InteractionCreate, async interaction => {
           }
 
           await guild.roles.create({
-            name,
-            permissions: getPermissions(name),
+            name: name,
+            permissions: [],
             reason: "Lufthansa GPT bulk role creation"
           });
 
@@ -421,11 +400,11 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       await interaction.editReply(
-        `✅ **Lufthansa GPT role creation completed!**\n\n` +
+        `✅ **ROLE CREATION COMPLETED!**\n\n` +
         `Created: ${created}\n` +
         `Already existed: ${skipped}\n` +
         `Departments: ${departments.length}\n\n` +
-        `Please review the role hierarchy in Server Settings.`
+        `All new roles have no permissions by default.`
       );
 
       console.log(
@@ -436,16 +415,16 @@ client.on(Events.InteractionCreate, async interaction => {
       console.error("ROLE CREATION ERROR:", error);
 
       await interaction.editReply(
-        `⚠️ **Role creation failed.**\n\n` +
+        `⚠️ **ROLE CREATION FAILED**\n\n` +
         `Error: ${error.message}\n` +
-        `Roles created before error: ${created}\n\n` +
-        `Check Railway logs for details.`
+        `Created before error: ${created}\n` +
+        `Already existed: ${skipped}`
       );
     }
   }
 });
 
-// Handle unexpected errors
+// ERROR HANDLING
 client.on("error", error => {
   console.error("DISCORD CLIENT ERROR:", error);
 });
@@ -454,5 +433,5 @@ process.on("unhandledRejection", error => {
   console.error("UNHANDLED ERROR:", error);
 });
 
-// Start bot
+// LOGIN
 client.login(DISCORD_TOKEN);
