@@ -21,6 +21,8 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
+const P = PermissionFlagsBits;
+
 // ==========================================
 // DEPARTMENTS AND COLORS
 // ==========================================
@@ -253,9 +255,6 @@ const departments = [
 // PERMISSION PRESETS
 // ==========================================
 
-const P = PermissionFlagsBits;
-
-// Basic member permissions
 const memberPermissions = [
   P.ViewChannel,
   P.SendMessages,
@@ -266,7 +265,6 @@ const memberPermissions = [
   P.UseApplicationCommands
 ];
 
-// Senior and regular staff permissions
 const staffPermissions = [
   ...memberPermissions,
   P.CreatePublicThreads,
@@ -276,7 +274,6 @@ const staffPermissions = [
   P.UseVAD
 ];
 
-// Department Manager / Chief permissions
 const moderatorPermissions = [
   ...memberPermissions,
   P.ManageMessages,
@@ -288,7 +285,6 @@ const moderatorPermissions = [
   P.KickMembers
 ];
 
-// Department Director / Deputy Director permissions
 const managerPermissions = [
   ...moderatorPermissions,
   P.ManageChannels,
@@ -299,7 +295,6 @@ const managerPermissions = [
   P.BypassSlowmode
 ];
 
-// Executive permissions
 const executivePermissions = [
   ...managerPermissions,
   P.ManageGuild,
@@ -310,7 +305,7 @@ const executivePermissions = [
 ];
 
 // ==========================================
-// AUTOMATIC RANK PERMISSION SELECTION
+// AUTOMATIC RANK PERMISSIONS
 // ==========================================
 
 function getRankPermissions(roleName) {
@@ -319,12 +314,10 @@ function getRankPermissions(roleName) {
     .replace(/[^\p{L}\p{N}\s]/gu, "")
     .trim();
 
-  // OWNER: FULL ADMINISTRATOR
   if (name === "owner") {
     return [P.Administrator];
   }
 
-  // EXECUTIVES
   if (
     name === "president" ||
     name === "vice president" ||
@@ -334,55 +327,34 @@ function getRankPermissions(roleName) {
     return executivePermissions;
   }
 
-  // CFO: BASIC STAFF ACCESS
   if (name.includes("chief financial officer")) {
     return staffPermissions;
   }
 
-  // DEPARTMENT DIRECTORS AND DEPUTIES
   if (name.includes("director")) {
     return managerPermissions;
   }
 
-  // HEAD ADMINISTRATOR
   if (name.includes("head administrator")) {
-    return [
-      ...moderatorPermissions,
-      P.BanMembers,
-      P.ManageChannels
-    ];
+    return [...moderatorPermissions, P.BanMembers, P.ManageChannels];
   }
 
-  // OTHER ADMINISTRATORS
   if (name.includes("administrator")) {
-    return [
-      ...moderatorPermissions,
-      P.BanMembers
-    ];
+    return [...moderatorPermissions, P.BanMembers];
   }
 
-  // HEAD MODERATOR
   if (name.includes("head moderator")) {
-    return [
-      ...moderatorPermissions,
-      P.BanMembers
-    ];
+    return [...moderatorPermissions, P.BanMembers];
   }
 
-  // ALL OTHER MODERATORS
   if (name.includes("moderator")) {
     return moderatorPermissions;
   }
 
-  // DEPARTMENT MANAGERS AND CHIEFS
-  if (
-    name.includes("manager") ||
-    name.includes("chief")
-  ) {
+  if (name.includes("manager") || name.includes("chief")) {
     return moderatorPermissions;
   }
 
-  // TRAINEES AND PASSENGERS
   if (
     name.includes("trainee") ||
     name.includes("student") ||
@@ -392,8 +364,374 @@ function getRankPermissions(roleName) {
     return memberPermissions;
   }
 
-  // SENIOR AND REGULAR STAFF
   return staffPermissions;
+}
+
+// ==========================================
+// RANK SYSTEM HELPERS
+// ==========================================
+
+function normalizeRoleName(name) {
+  return name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const executiveRoles = [
+  "👑 Owner",
+  "🏢 President",
+  "📋 Vice President",
+  "💼 Chief Executive Officer (CEO)",
+  "⚙️ Chief Operating Officer (COO)",
+  "📊 Chief Financial Officer (CFO)"
+];
+
+function isExecutive(member) {
+  return member.roles.cache.some(role =>
+    executiveRoles.some(name =>
+      normalizeRoleName(name) === normalizeRoleName(role.name)
+    )
+  );
+}
+
+function getDepartmentRank(member, department) {
+  return department.roles.findIndex(name =>
+    member.roles.cache.some(role =>
+      normalizeRoleName(role.name) === normalizeRoleName(name)
+    )
+  );
+}
+
+function canManageDepartment(member, department) {
+  if (
+    isExecutive(member) &&
+    department.name !== "Executive Leadership"
+  ) {
+    return -1;
+  }
+
+  return getDepartmentRank(member, department);
+}
+
+async function sendRankLog(guild, message) {
+  try {
+    const channels = await guild.channels.fetch();
+
+    const logChannel = channels.find(
+      channel =>
+        channel &&
+        channel.name === "rank-logs" &&
+        channel.isTextBased()
+    );
+
+    if (!logChannel) return false;
+
+    await logChannel.send(message);
+    return true;
+  } catch (error) {
+    console.error("Rank log error:", error);
+    return false;
+  }
+}
+
+// ==========================================
+// RANK COMMAND HANDLER
+// ==========================================
+
+async function handleRankCommand(interaction) {
+  const command = interaction.commandName;
+
+  const departmentName =
+    interaction.options.getString("department");
+
+  const department = departments.find(
+    d => d.name === departmentName
+  );
+
+  if (!department) {
+    return interaction.reply({
+      content: "Department not found.",
+      ephemeral: true
+    });
+  }
+
+  // SHOW DEPARTMENT HIERARCHY
+
+  if (command === "ranks") {
+    const hierarchy = department.roles
+      .map((role, index) => `**${index + 1}.** ${role}`)
+      .join("\n");
+
+    return interaction.reply({
+      content:
+        `✈️ **${department.name} Rank Hierarchy**\n\n${hierarchy}`,
+      ephemeral: true
+    });
+  }
+
+  const targetUser = interaction.options.getUser("member");
+
+  const target = await interaction.guild.members.fetch(
+    targetUser.id
+  );
+
+  // CHECK MEMBER RANK
+
+  if (command === "rank") {
+    const index = getDepartmentRank(target, department);
+
+    return interaction.reply({
+      content: index === -1
+        ? `${target.user.tag} has no rank in ${department.name}.`
+        : `**${target.user.tag}**\nDepartment: ${department.name}\nRank: ${department.roles[index]}`,
+      ephemeral: true
+    });
+  }
+
+  // CHECK AUTHORITY
+
+  const actor = await interaction.guild.members.fetch(
+    interaction.user.id
+  );
+
+  const actorRank = canManageDepartment(actor, department);
+
+  if (actorRank === -1 && !isExecutive(actor)) {
+    return interaction.reply({
+      content: "You do not have permission to manage this department.",
+      ephemeral: true
+    });
+  }
+
+  if (actorRank === -1 && isExecutive(actor) &&
+      department.name === "Executive Leadership") {
+    return interaction.reply({
+      content: "You cannot manage Executive Leadership using this command.",
+      ephemeral: true
+    });
+  }
+
+  if (actorRank === -1 && isExecutive(actor)) {
+    // Executive authority in other departments.
+  } else if (actorRank === -1) {
+    return interaction.reply({
+      content: "You do not have permission to manage this department.",
+      ephemeral: true
+    });
+  }
+
+  if (actorRank === -1 && department.name === "Executive Leadership") {
+    return interaction.reply({
+      content: "Executive rank changes are restricted.",
+      ephemeral: true
+    });
+  }
+
+  if (actorRank === -1 && !isExecutive(actor)) {
+    return interaction.reply({
+      content: "You do not have permission.",
+      ephemeral: true
+    });
+  }
+
+  const targetRank = getDepartmentRank(target, department);
+
+  let newRankIndex;
+
+  if (command === "promote") {
+    if (targetRank === -1) {
+      return interaction.reply({
+        content: "This member does not have a rank in this department.",
+        ephemeral: true
+      });
+    }
+
+    newRankIndex = targetRank - 1;
+  }
+
+  if (command === "demote") {
+    if (targetRank === -1) {
+      return interaction.reply({
+        content: "This member does not have a rank in this department.",
+        ephemeral: true
+      });
+    }
+
+    newRankIndex = targetRank + 1;
+  }
+
+  if (command === "setrank") {
+    const requestedRank = interaction.options.getString("rank");
+
+    newRankIndex = department.roles.findIndex(
+      role =>
+        normalizeRoleName(role) ===
+        normalizeRoleName(requestedRank)
+    );
+
+    if (newRankIndex === -1) {
+      return interaction.reply({
+        content: "That rank does not exist in this department. Use /ranks to see the available ranks.",
+        ephemeral: true
+      });
+    }
+  }
+
+  if (
+    department.name === "Executive Leadership" &&
+    newRankIndex === 0
+  ) {
+    return interaction.reply({
+      content: "The Owner rank cannot be assigned using this command.",
+      ephemeral: true
+    });
+  }
+
+  if (newRankIndex < 0 || newRankIndex >= department.roles.length) {
+    return interaction.reply({
+      content: "This member is already at the highest or lowest rank.",
+      ephemeral: true
+    });
+  }
+
+  if (target.id === actor.id) {
+    return interaction.reply({
+      content: "You cannot change your own rank.",
+      ephemeral: true
+    });
+  }
+
+  const isExecutiveActor = isExecutive(actor);
+
+  if (!isExecutiveActor) {
+    if (newRankIndex <= actorRank) {
+      return interaction.reply({
+        content: "You cannot assign a rank equal to or higher than your own.",
+        ephemeral: true
+      });
+    }
+
+    if (targetRank !== -1 && targetRank <= actorRank) {
+      return interaction.reply({
+        content: "You cannot change the rank of someone equal to or above your rank.",
+        ephemeral: true
+      });
+    }
+  }
+
+  await interaction.deferReply({ ephemeral: true });
+
+  try {
+    const guild = interaction.guild;
+    const botMember = await guild.members.fetchMe();
+
+    if (!botMember.permissions.has(P.ManageRoles)) {
+      return interaction.editReply(
+        "I need the Manage Roles permission."
+      );
+    }
+
+    if (
+      target.roles.highest.position >=
+      botMember.roles.highest.position
+    ) {
+      return interaction.editReply(
+        "I cannot manage this member because their highest role is above or equal to my bot role."
+      );
+    }
+
+    const allRoles = await guild.roles.fetch();
+
+    const departmentRoleNames = department.roles.map(
+      normalizeRoleName
+    );
+
+    const oldDepartmentRoles = target.roles.cache.filter(role =>
+      departmentRoleNames.includes(normalizeRoleName(role.name))
+    );
+
+    for (const role of oldDepartmentRoles.values()) {
+      if (
+        role.position >= botMember.roles.highest.position
+      ) {
+        return interaction.editReply(
+          `I cannot manage the role ${role.name}. Move my bot role higher.`
+        );
+      }
+    }
+
+    const newRoleName = department.roles[newRankIndex];
+
+    const newRole = allRoles.find(
+      role =>
+        normalizeRoleName(role.name) ===
+        normalizeRoleName(newRoleName)
+    );
+
+    if (!newRole) {
+      return interaction.editReply(
+        `The role **${newRoleName}** does not exist. Use /bulkroles create first.`
+      );
+    }
+
+    if (newRole.position >= botMember.roles.highest.position) {
+      return interaction.editReply(
+        "Move the Lufthansa GPT bot role above the rank roles it needs to manage."
+      );
+    }
+
+    // REMOVE OLD DEPARTMENT RANKS
+
+    if (oldDepartmentRoles.size > 0) {
+      await target.roles.remove(
+        oldDepartmentRoles,
+        "Lufthansa GPT rank change"
+      );
+    }
+
+    // GIVE NEW RANK
+
+    await target.roles.add(
+      newRole,
+      "Lufthansa GPT rank change"
+    );
+
+    const oldName = targetRank === -1
+      ? "No previous department rank"
+      : department.roles[targetRank];
+
+    const newName = department.roles[newRankIndex];
+
+    const logMessage =
+      `✈️ **LUFTHANSA RANK CHANGE**\n\n` +
+      `**Member:** ${target.user.tag}\n` +
+      `**Department:** ${department.name}\n` +
+      `**Previous rank:** ${oldName}\n` +
+      `**New rank:** ${newName}\n` +
+      `**Changed by:** ${actor.user.tag}\n` +
+      `**Action:** ${command.toUpperCase()}`;
+
+    const logged = await sendRankLog(guild, logMessage);
+
+    await interaction.editReply(
+      `✅ **Rank successfully updated!**\n\n` +
+      `**Member:** ${target.user.tag}\n` +
+      `**Department:** ${department.name}\n` +
+      `**New rank:** ${newName}\n\n` +
+      (logged
+        ? "Recorded in #rank-logs."
+        : "⚠️ Rank changed, but #rank-logs could not be reached.")
+    );
+
+  } catch (error) {
+    console.error("Rank system error:", error);
+
+    await interaction.editReply(
+      "Rank update failed. Check Railway logs, bot permissions and role hierarchy."
+    );
+  }
 }
 
 // ==========================================
@@ -401,6 +739,8 @@ function getRankPermissions(roleName) {
 // ==========================================
 
 const commands = [
+  // ORIGINAL ROLE MAKER COMMAND
+
   new SlashCommandBuilder()
     .setName("bulkroles")
     .setDescription("Manage Lufthansa PTFS roles.")
@@ -420,255 +760,93 @@ const commands = [
             .setDescription("Confirm role setup.")
             .setRequired(true)
         )
+    ),
+
+  // RANK SYSTEM COMMANDS
+
+  new SlashCommandBuilder()
+    .setName("promote")
+    .setDescription("Promote a member in a department.")
+    .addUserOption(o =>
+      o.setName("member")
+        .setDescription("Member to promote")
+        .setRequired(true)
     )
-].map(command => command.toJSON());
+    .addStringOption(o =>
+      o.setName("department")
+        .setDescription("Department")
+        .setRequired(true)
+        .addChoices(
+          ...departments.map(d => ({
+            name: d.name,
+            value: d.name
+          }))
+        )
+    ),
 
-// ==========================================
-// REGISTER COMMANDS
-// ==========================================
+  new SlashCommandBuilder()
+    .setName("demote")
+    .setDescription("Demote a member in a department.")
+    .addUserOption(o =>
+      o.setName("member")
+        .setDescription("Member to demote")
+        .setRequired(true)
+    )
+    .addStringOption(o =>
+      o.setName("department")
+        .setDescription("Department")
+        .setRequired(true)
+        .addChoices(
+          ...departments.map(d => ({
+            name: d.name,
+            value: d.name
+          }))
+        )
+    ),
 
-async function registerCommands() {
-  const rest = new REST({ version: "10" })
-    .setToken(DISCORD_TOKEN);
+  new SlashCommandBuilder()
+    .setName("setrank")
+    .setDescription("Assign a specific department rank.")
+    .addUserOption(o =>
+      o.setName("member")
+        .setDescription("Member")
+        .setRequired(true)
+    )
+    .addStringOption(o =>
+      o.setName("department")
+        .setDescription("Department")
+        .setRequired(true)
+        .addChoices(
+          ...departments.map(d => ({
+            name: d.name,
+            value: d.name
+          }))
+        )
+    )
+    .addStringOption(o =>
+      o.setName("rank")
+        .setDescription("Exact role name")
+        .setRequired(true)
+    ),
 
-  await rest.put(
-    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-    { body: commands }
-  );
+  new SlashCommandBuilder()
+    .setName("rank")
+    .setDescription("Check a member's department rank.")
+    .addUserOption(o =>
+      o.setName("member")
+        .setDescription("Member")
+        .setRequired(true)
+    )
+    .addStringOption(o =>
+      o.setName("department")
+        .setDescription("Department")
+        .setRequired(true)
+        .addChoices(
+          ...departments.map(d => ({
+            name: d.name,
+            value: d.name
+          }))
+        )
+    ),
 
-  console.log("Commands registered!");
-}
-
-// ==========================================
-// BOT READY
-// ==========================================
-
-client.once(Events.ClientReady, async readyClient => {
-  console.log(`Logged in as ${readyClient.user.tag}`);
-
-  try {
-    await registerCommands();
-  } catch (error) {
-    console.error("Command registration failed:", error);
-  }
-});
-
-// ==========================================
-// INTERACTION HANDLER
-// ==========================================
-
-client.on(Events.InteractionCreate, async interaction => {
-  if (!interaction.isChatInputCommand()) return;
-
-if (
-  ["promote", "demote", "setrank", "rank", "ranks"]
-    .includes(interaction.commandName)
-) {
-  return handleRankCommand(interaction);
-}
-
-if (interaction.commandName !== "bulkroles") return;
-
-  if (!interaction.memberPermissions?.has(P.Administrator)) {
-    return interaction.reply({
-      content: "You need Administrator permission to use this command.",
-      ephemeral: true
-    });
-  }
-
-  const subcommand = interaction.options.getSubcommand();
-
-  // ========================================
-  // PREVIEW
-  // ========================================
-
-  if (subcommand === "preview") {
-    const uniqueRoles = new Map();
-
-    for (const department of departments) {
-      for (const roleName of department.roles) {
-        if (!uniqueRoles.has(roleName)) {
-          uniqueRoles.set(roleName, {
-            name: roleName,
-            department: department.name,
-            color: department.color,
-            permissions: getRankPermissions(roleName)
-          });
-        }
-      }
-    }
-
-    const lines = [...uniqueRoles.values()].map(role => {
-      const permissions = role.permissions.length
-        ? role.permissions.map(permission => {
-            const found = Object.entries(P)
-              .find(([, value]) => value === permission);
-            return found ? found[0] : "Permission";
-          }).join(", ")
-        : "No special permissions";
-
-      return (
-        `**${role.name}**\n` +
-        `Department: ${role.department}\n` +
-        `Color: #${role.color.toString(16).padStart(6, "0")}\n` +
-        `Display separately: ON\n` +
-        `Mentionable: ON\n` +
-        `Permissions: ${permissions}`
-      );
-    });
-
-    const chunks = [];
-    let current = "";
-
-    for (const line of lines) {
-      if ((current + "\n\n" + line).length > 1800) {
-        chunks.push(current);
-        current = line;
-      } else {
-        current += current ? "\n\n" + line : line;
-      }
-    }
-
-    if (current) chunks.push(current);
-
-    await interaction.reply({
-      content: `Preview: ${uniqueRoles.size} unique roles across ${departments.length} departments.`,
-      ephemeral: true
-    });
-
-    for (const chunk of chunks) {
-      await interaction.followUp({
-        content: chunk,
-        ephemeral: true
-      });
-    }
-
-    return;
-  }
-
-  // ========================================
-  // CREATE OR UPDATE ROLES
-  // ========================================
-
-  if (subcommand === "create") {
-    const confirm = interaction.options.getBoolean("confirm");
-
-    if (!confirm) {
-      return interaction.reply({
-        content: "Set confirm to True to continue.",
-        ephemeral: true
-      });
-    }
-
-    await interaction.deferReply({ ephemeral: true });
-
-    try {
-      const guild = await client.guilds.fetch(GUILD_ID);
-      const botMember = await guild.members.fetchMe();
-
-      if (!botMember.permissions.has(P.ManageRoles)) {
-        return interaction.editReply(
-          "I need Manage Roles permission."
-        );
-      }
-
-      const existingRoles = await guild.roles.fetch();
-      const uniqueRoles = new Map();
-
-      for (const department of departments) {
-        for (const roleName of department.roles) {
-          if (!uniqueRoles.has(roleName)) {
-            uniqueRoles.set(roleName, {
-              name: roleName,
-              color: department.color
-            });
-          }
-        }
-      }
-
-      let created = 0;
-      let updated = 0;
-      const failed = [];
-
-      for (const roleData of uniqueRoles.values()) {
-        const existing = existingRoles.find(
-          role => role.name === roleData.name
-        );
-
-        const permissions = getRankPermissions(roleData.name);
-
-        try {
-          if (existing) {
-            if (
-              existing.managed ||
-              existing.id === guild.id ||
-              existing.position >= botMember.roles.highest.position
-            ) {
-              failed.push(
-                `${roleData.name} (move bot role higher)`
-              );
-              continue;
-            }
-
-            await existing.edit({
-              color: roleData.color,
-              permissions,
-              hoist: true,
-              mentionable: true,
-              reason: "Lufthansa GPT automatic role setup"
-            });
-
-            updated++;
-          } else {
-            await guild.roles.create({
-              name: roleData.name,
-              color: roleData.color,
-              permissions,
-              hoist: true,
-              mentionable: true,
-              reason: "Lufthansa GPT automatic role setup"
-            });
-
-            created++;
-          }
-        } catch (error) {
-          console.error(
-            `Failed to configure ${roleData.name}:`,
-            error
-          );
-
-          failed.push(roleData.name);
-        }
-      }
-
-      let result =
-        `**Lufthansa GPT role setup complete!**\n\n` +
-        `Departments: ${departments.length}\n` +
-        `Unique roles: ${uniqueRoles.size}\n` +
-        `Created: ${created}\n` +
-        `Updated: ${updated}\n` +
-        `Failed: ${failed.length}`;
-
-      if (failed.length) {
-        result +=
-          "\n\n**Roles needing attention:**\n" +
-          failed.slice(0, 20).map(role => `• ${role}`).join("\n");
-      }
-
-      await interaction.editReply(result);
-
-    } catch (error) {
-      console.error("Role setup error:", error);
-
-      await interaction.editReply(
-        "Role setup failed. Check Railway deployment logs."
-      );
-    }
-  }
-});
-
-// ==========================================
-// LOGIN
-// ==========================================
-
-client.login(DISCORD_TOKEN);
+  new SlashComm
