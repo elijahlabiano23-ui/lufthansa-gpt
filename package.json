@@ -1,13 +1,14 @@
 
 {
-  "name": "lufthansa-gpt",
+  "name": "lufthansa-role-maker",
   "version": "1.0.0",
-  "description": "Lufthansa GPT Discord Bot",
+  "description": "Lufthansa GPT Bulk Role Maker",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
-    "discord.js": "^14.21.0"
+    "discord.js": "^14.19.3",
+    "dotenv": "^16.4.7"
   }
 }
