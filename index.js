@@ -1,107 +1,322 @@
+require("dotenv").config();
+
 const {
   Client,
   GatewayIntentBits,
-  PermissionFlagsBits,
   REST,
   Routes,
-  Events
+  SlashCommandBuilder,
+  PermissionFlagsBits
 } = require("discord.js");
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
 
-const TOKEN = process.env.DISCORD_TOKEN;
-const CLIENT_ID = process.env.CLIENT_ID;
-const GUILD_ID = process.env.GUILD_ID;
-
-const ranks = [
-  // Executive
-  "👑 Owner",
-  "🏢 President",
-  "📋 Vice President",
-  "💼 Chief Executive Officer",
-  "💼 Chief Operating Officer",
-  "💰 Chief Financial Officer",
-  "⚖️ Chief Administrative Officer",
-
-  // Operations
-  "🛫 Director of Operations",
-  "📋 Deputy Director of Operations",
-  "🎖️ Operations Manager",
-  "📑 Assistant Operations Manager",
-  "🗂️ Operations Supervisor",
-  "📌 Operations Officer",
-
-  // Flight Crew
-  "👨‍🏫 Chief Pilot",
-  "🎓 Deputy Chief Pilot",
-  "⭐ Senior Captain",
-  "🥇 Training Captain",
-  "✈️ Captain",
-  "🧑‍✈️ First Officer",
-  "🛫 Junior First Officer",
-  "📚 Trainee Pilot",
-  "📖 Student Pilot",
-
-  // Training
-  "🎓 Head of Training",
-  "👨‍🏫 Training Manager",
-  "📋 Flight Instructor",
-  "📝 Assistant Instructor",
-  "🔰 Training Officer",
-
-  // Ground Operations
-  "🏢 Ground Operations Manager",
-  "🛬 Ground Supervisor",
-  "🧳 Ground Crew",
-  "🎧 Dispatcher",
-  "📡 ATC Coordinator",
-
-  // Human Resources
-  "👔 HR Director",
-  "📋 HR Manager",
-  "📝 HR Supervisor",
-  "🤝 Recruitment Officer",
-  "📄 HR Assistant",
-
-  // Special
-  "🏆 Flight Legend",
-  "🎖️ Honorary Captain",
-  "🌟 Distinguished Member",
-  "🔒 Retired Executive",
-  "⚜️ VIP Member"
+const departments = [
+  {
+    name: "Executive Leadership",
+    roles: [
+      "👑 Owner",
+      "🏢 President",
+      "📋 Vice President",
+      "💼 Chief Executive Officer (CEO)",
+      "⚙️ Chief Operating Officer (COO)",
+      "📊 Chief Financial Officer (CFO)"
+    ]
+  },
+  {
+    name: "Moderation & Administration",
+    roles: [
+      "🛡️ Head Administrator",
+      "Senior Administrator",
+      "Administrator",
+      "Head Moderator",
+      "Senior Moderator",
+      "Moderator",
+      "Junior Moderator",
+      "Trial Moderator"
+    ]
+  },
+  {
+    name: "Flight Operations",
+    roles: [
+      "🛫 Director of Flight Operations",
+      "Deputy Director of Flight Operations",
+      "Chief Pilot",
+      "Flight Operations Manager",
+      "Senior Captain",
+      "Captain",
+      "First Officer",
+      "Junior First Officer",
+      "Trainee Pilot",
+      "Student Pilot"
+    ]
+  },
+  {
+    name: "Pilot Ranks",
+    roles: [
+      "✈️ Senior Pilot",
+      "Experienced Pilot",
+      "Certified Pilot",
+      "Registered Pilot",
+      "Junior Pilot"
+    ]
+  },
+  {
+    name: "Air Traffic Control (ATC)",
+    roles: [
+      "🎧 ATC Director",
+      "Deputy ATC Director",
+      "Chief Controller",
+      "ATC Manager",
+      "Senior Controller",
+      "Air Traffic Controller",
+      "Junior Controller",
+      "ATC Trainee"
+    ]
+  },
+  {
+    name: "Cabin Crew",
+    roles: [
+      "🛎️ Cabin Crew Director",
+      "Deputy Cabin Crew Director",
+      "Chief Purser",
+      "Cabin Crew Manager",
+      "Senior Cabin Crew",
+      "Cabin Crew",
+      "Junior Cabin Crew",
+      "Cabin Crew Trainee"
+    ]
+  },
+  {
+    name: "Aircraft Maintenance",
+    roles: [
+      "🔧 Maintenance Director",
+      "Deputy Maintenance Director",
+      "Chief Engineer",
+      "Maintenance Manager",
+      "Senior Engineer",
+      "Aircraft Engineer",
+      "Maintenance Technician",
+      "Maintenance Trainee"
+    ]
+  },
+  {
+    name: "Ground Crew",
+    roles: [
+      "🦺 Ground Operations Director",
+      "Deputy Ground Operations Director",
+      "Chief Ground Crew",
+      "Ground Crew Manager",
+      "Senior Ground Crew",
+      "Ground Crew Officer",
+      "Junior Ground Crew",
+      "Ground Crew Trainee"
+    ]
+  },
+  {
+    name: "Airport Operations",
+    roles: [
+      "🏢 Airport Operations Director",
+      "Deputy Airport Operations Director",
+      "Operations Chief",
+      "Operations Manager",
+      "Senior Operations Officer",
+      "Airport Operations Officer",
+      "Junior Operations Officer",
+      "Operations Trainee"
+    ]
+  },
+  {
+    name: "Cargo and Logistics",
+    roles: [
+      "📦 Cargo Director",
+      "Deputy Cargo Director",
+      "Chief Cargo Officer",
+      "Cargo Manager",
+      "Senior Cargo Officer",
+      "Cargo Officer",
+      "Junior Cargo Officer",
+      "Cargo Trainee"
+    ]
+  },
+  {
+    name: "Airport Security",
+    roles: [
+      "🛡️ Security Director",
+      "Deputy Security Director",
+      "Chief Security Officer",
+      "Security Manager",
+      "Senior Security Officer",
+      "Security Officer",
+      "Junior Security Officer",
+      "Security Trainee"
+    ]
+  },
+  {
+    name: "Aviation Media",
+    roles: [
+      "🎥 Media Director",
+      "Deputy Media Director",
+      "Chief Media Officer",
+      "Media Manager",
+      "Senior Media Officer",
+      "Media Officer",
+      "Junior Media Officer",
+      "Media Trainee"
+    ]
+  },
+  {
+    name: "Planespotters",
+    roles: [
+      "📸 Planespotting Director",
+      "Deputy Planespotting Director",
+      "Chief Planespotter",
+      "Planespotting Manager",
+      "Senior Planespotter",
+      "Planespotter",
+      "Junior Planespotter",
+      "Planespotter Trainee"
+    ]
+  },
+  {
+    name: "Passenger Services",
+    roles: [
+      "🧳 Passenger Services Director",
+      "Deputy Passenger Services Director",
+      "Chief Passenger Services Officer",
+      "Passenger Services Manager",
+      "Senior Passenger Services Officer",
+      "Passenger Services Officer",
+      "Junior Passenger Services Officer",
+      "Passenger Services Trainee"
+    ]
+  },
+  {
+    name: "Emergency Services",
+    roles: [
+      "🚨 Emergency Services Director",
+      "Deputy Emergency Services Director",
+      "Chief Emergency Officer",
+      "Emergency Services Manager",
+      "Senior Emergency Officer",
+      "Emergency Services Officer",
+      "Junior Emergency Officer",
+      "Emergency Services Trainee"
+    ]
+  },
+  {
+    name: "Passenger Ranks",
+    roles: [
+      "🧳 VIP Passenger",
+      "Business Class Passenger",
+      "Economy Class Passenger",
+      "Frequent Flyer",
+      "Registered Passenger",
+      "Passenger"
+    ]
+  }
 ];
 
-client.once(Events.ClientReady, async () => {
-  console.log(`${client.user.tag} is online!`);
+function getPermissions(name) {
+  if (
+    name === "🛡️ Head Administrator" ||
+    name === "Senior Administrator" ||
+    name === "Head Moderator"
+  ) {
+    return [
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ModerateMembers
+    ];
+  }
 
-  const rest = new REST({ version: "10" }).setToken(TOKEN);
+  if (
+    name === "Administrator" ||
+    name === "Senior Moderator" ||
+    name === "Moderator"
+  ) {
+    return [
+      PermissionFlagsBits.ManageMessages
+    ];
+  }
 
-  await rest.put(
-    Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-    {
-      body: [{
-        name: "setup-ranks",
-        description: "Automatically create all Lufthansa airline ranks",
-        default_member_permissions:
-          PermissionFlagsBits.ManageRoles.toString()
-      }]
-    }
+  return [];
+}
+
+const command = new SlashCommandBuilder()
+  .setName("bulkroles")
+  .setDescription("Lufthansa GPT bulk role maker")
+  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+  .addSubcommand(sub =>
+    sub.setName("preview")
+      .setDescription("Preview all roles")
+  )
+  .addSubcommand(sub =>
+    sub.setName("create")
+      .setDescription("Create all roles")
+      .addBooleanOption(option =>
+        option.setName("confirm")
+          .setDescription("Confirm role creation")
+          .setRequired(true)
+      )
   );
 
-  console.log("Rank command registered!");
+const rest = new REST({ version: "10" })
+  .setToken(process.env.DISCORD_TOKEN);
+
+client.once("ready", async () => {
+  console.log(`Logged in as ${client.user.tag}`);
+
+  await rest.put(
+    Routes.applicationGuildCommands(
+      process.env.CLIENT_ID,
+      process.env.GUILD_ID
+    ),
+    { body: [command.toJSON()] }
+  );
+
+  console.log("Commands registered!");
 });
 
-client.on(Events.InteractionCreate, async interaction => {
+client.on("interactionCreate", async interaction => {
   if (!interaction.isChatInputCommand()) return;
+  if (interaction.commandName !== "bulkroles") return;
 
-  if (interaction.commandName === "setup-ranks") {
-    if (!interaction.memberPermissions.has(
-      PermissionFlagsBits.ManageRoles
-    )) {
+  if (!interaction.memberPermissions.has(
+    PermissionFlagsBits.Administrator
+  )) {
+    return interaction.reply({
+      content: "Administrator permission required.",
+      ephemeral: true
+    });
+  }
+
+  const action = interaction.options.getSubcommand();
+
+  if (action === "preview") {
+    const pages = departments.map(department =>
+      `**${department.name}**\n` +
+      department.roles.map(role => `• ${role}`).join("\n")
+    );
+
+    await interaction.reply({
+      content: "**Lufthansa GPT – Role Preview**",
+      ephemeral: true
+    });
+
+    for (const page of pages) {
+      await interaction.followUp({
+        content: page,
+        ephemeral: true
+      });
+    }
+  }
+
+  if (action === "create") {
+    if (!interaction.options.getBoolean("confirm")) {
       return interaction.reply({
-        content: "You need Manage Roles permission!",
+        content: "Creation cancelled.",
         ephemeral: true
       });
     }
@@ -109,475 +324,49 @@ client.on(Events.InteractionCreate, async interaction => {
     await interaction.deferReply({ ephemeral: true });
 
     const guild = interaction.guild;
-
-    if (!guild.members.me.permissions.has(
-      PermissionFlagsBits.ManageRoles
-    )) {
-      return interaction.editReply(
-        "I need Manage Roles permission!"
-      );
-    }
-
     let created = 0;
-    let existing = 0;
-    let failed = 0;
+    let skipped = 0;
 
-    for (const rank of ranks) {
-      const found = guild.roles.cache.find(
-        role => role.name === rank
+    try {
+      const existing = await guild.roles.fetch();
+      const existingNames = new Set(
+        existing.map(role => role.name)
       );
 
-      if (found) {
-        existing++;
-        continue;
+      for (const department of departments) {
+        for (const name of department.roles) {
+          if (existingNames.has(name)) {
+            skipped++;
+            continue;
+          }
+
+          await guild.roles.create({
+            name,
+            permissions: getPermissions(name),
+            reason: "Lufthansa GPT bulk role setup"
+          });
+
+          existingNames.add(name);
+          created++;
+        }
       }
 
-      try {
-        await guild.roles.create({
-          name: rank,
-          reason: "Lufthansa GPT rank setup"
-        });
+      await interaction.editReply(
+        `✅ Role creation finished!\n` +
+        `Created: ${created}\n` +
+        `Already existed: ${skipped}\n` +
+        `Departments: ${departments.length}\n\n` +
+        `Please check role positions in Server Settings.`
+      );
 
-        created++;
-      } catch (error) {
-        console.error(`Could not create ${rank}:`, error);
-        failed++;
-      }
+    } catch (error) {
+      console.error(error);
+
+      await interaction.editReply(
+        `⚠️ Error: ${error.message}\nCreated before error: ${created}`
+      );
     }
-
-    await interaction.editReply(
-      `✈️ **Lufthansa GPT Rank Setup Complete!**\n\n` +
-      `✅ Created: ${created}\n` +
-      `♻️ Already existed: ${existing}\n` +
-      `❌ Failed: ${failed}\n` +
-      `🏆 Total ranks: ${ranks.length}`
-    );
   }
 });
 
-client.login(TOKEN);
-const {
-  Client,
-  GatewayIntentBits,
-  REST,
-  Routes,
-  SlashCommandBuilder,
-  PermissionFlagsBits,
-  EmbedBuilder
-} = require("discord.js");
-
-const fs = require("node:fs");
-
-const TOKEN = process.env.DISCORD_TOKEN;
-const CLIENT_ID = process.env.CLIENT_ID;
-const GUILD_ID = process.env.GUILD_ID;
-
-if (!TOKEN || !CLIENT_ID || !GUILD_ID) {
-  throw new Error("Missing DISCORD_TOKEN, CLIENT_ID or GUILD_ID");
-}
-
-const rankIds = (process.env.RANK_ROLE_IDS || "")
-  .split(",")
-  .map(id => id.trim())
-  .filter(Boolean);
-
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMembers
-  ]
-});
-
-// Simple local data storage
-const FILE = "./data.json";
-
-function loadData() {
-  try {
-    return JSON.parse(fs.readFileSync(FILE, "utf8"));
-  } catch {
-    return { flights: [], warnings: [] };
-  }
-}
-
-let data = loadData();
-
-function saveData() {
-  fs.writeFileSync(FILE, JSON.stringify(data, null, 2));
-}
-
-const admin = PermissionFlagsBits.ManageGuild;
-
-const commands = [
-  new SlashCommandBuilder()
-    .setName("ping")
-    .setDescription("Check bot status"),
-
-  new SlashCommandBuilder()
-    .setName("help")
-    .setDescription("Show all commands"),
-
-  new SlashCommandBuilder()
-    .setName("rank")
-    .setDescription("Check a pilot's rank")
-    .addUserOption(o =>
-      o.setName("member").setDescription("Pilot").setRequired(true)
-    ),
-
-  new SlashCommandBuilder()
-    .setName("setrank")
-    .setDescription("Assign a rank to a pilot")
-    .setDefaultMemberPermissions(admin)
-    .addUserOption(o =>
-      o.setName("member").setDescription("Pilot").setRequired(true)
-    )
-    .addRoleOption(o =>
-      o.setName("rank").setDescription("New rank").setRequired(true)
-    ),
-
-  new SlashCommandBuilder()
-    .setName("promote")
-    .setDescription("Promote a pilot to a selected rank")
-    .setDefaultMemberPermissions(admin)
-    .addUserOption(o =>
-      o.setName("member").setDescription("Pilot").setRequired(true)
-    )
-    .addRoleOption(o =>
-      o.setName("rank").setDescription("New rank").setRequired(true)
-    ),
-
-  new SlashCommandBuilder()
-    .setName("demote")
-    .setDescription("Demote a pilot to a selected rank")
-    .setDefaultMemberPermissions(admin)
-    .addUserOption(o =>
-      o.setName("member").setDescription("Pilot").setRequired(true)
-    )
-    .addRoleOption(o =>
-      o.setName("rank").setDescription("New rank").setRequired(true)
-    ),
-
-  new SlashCommandBuilder()
-    .setName("roster")
-    .setDescription("Display the pilot roster"),
-
-  new SlashCommandBuilder()
-    .setName("flight")
-    .setDescription("Register a flight")
-    .setDefaultMemberPermissions(admin)
-    .addStringOption(o =>
-      o.setName("pilot").setDescription("Pilot name").setRequired(true)
-    )
-    .addStringOption(o =>
-      o.setName("route").setDescription("Flight route").setRequired(true)
-    )
-    .addStringOption(o =>
-      o.setName("aircraft").setDescription("Aircraft").setRequired(true)
-    ),
-
-  new SlashCommandBuilder()
-    .setName("flights")
-    .setDescription("Show recent flights"),
-
-  new SlashCommandBuilder()
-    .setName("warn")
-    .setDescription("Issue a warning")
-    .setDefaultMemberPermissions(admin)
-    .addUserOption(o =>
-      o.setName("member").setDescription("Member").setRequired(true)
-    )
-    .addStringOption(o =>
-      o.setName("reason").setDescription("Reason").setRequired(true)
-    ),
-
-  new SlashCommandBuilder()
-    .setName("warnings")
-    .setDescription("View a member's warnings")
-    .setDefaultMemberPermissions(admin)
-    .addUserOption(o =>
-      o.setName("member").setDescription("Member").setRequired(true)
-    ),
-
-  new SlashCommandBuilder()
-    .setName("kick")
-    .setDescription("Kick a member")
-    .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers)
-    .addUserOption(o =>
-      o.setName("member").setDescription("Member").setRequired(true)
-    )
-    .addStringOption(o =>
-      o.setName("reason").setDescription("Reason").setRequired(true)
-    ),
-
-  new SlashCommandBuilder()
-    .setName("ban")
-    .setDescription("Ban a member")
-    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
-    .addUserOption(o =>
-      o.setName("member").setDescription("Member").setRequired(true)
-    )
-    .addStringOption(o =>
-      o.setName("reason").setDescription("Reason").setRequired(true)
-    )
-].map(command => command.toJSON());
-
-// Rank assignment
-async function assignRank(member, role) {
-  if (rankIds.length === 0) {
-    throw new Error("Configure RANK_ROLE_IDS in Railway first.");
-  }
-
-  if (!rankIds.includes(role.id)) {
-    throw new Error("That role is not in the configured rank list.");
-  }
-
-  if (role.managed || role.position >= member.guild.members.me.roles.highest.position) {
-    throw new Error("The bot cannot manage that role.");
-  }
-
-  const oldRanks = member.roles.cache.filter(
-    r => rankIds.includes(r.id) && r.id !== role.id
-  );
-
-  if (oldRanks.size) {
-    await member.roles.remove(oldRanks);
-  }
-
-  await member.roles.add(role);
-}
-
-// Register commands and start
-client.once("ready", async () => {
-  console.log(`${client.user.tag} is online!`);
-
-  client.user.setPresence({
-    activities: [{ name: "Lufthansa airline operations" }],
-    status: "online"
-  });
-
-  const rest = new REST({ version: "10" }).setToken(TOKEN);
-
-  try {
-    await rest.put(
-      Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
-      { body: commands }
-    );
-
-    console.log("All Lufthansa GPT commands registered!");
-  } catch (error) {
-    console.error("Command registration failed:", error);
-  }
-});
-
-// Command handler
-client.on("interactionCreate", async interaction => {
-  if (!interaction.isChatInputCommand()) return;
-
-  const name = interaction.commandName;
-
-  try {
-    if (name === "ping") {
-      return interaction.reply("✈️ Lufthansa GPT is operational!");
-    }
-
-    if (name === "help") {
-      const embed = new EmbedBuilder()
-        .setColor(0x003399)
-        .setTitle("✈️ Lufthansa GPT")
-        .setDescription(
-          "**Rank management**\n" +
-          "`/rank` `/setrank` `/promote` `/demote`\n\n" +
-          "**Pilot management**\n" +
-          "`/roster`\n\n" +
-          "**Flight management**\n" +
-          "`/flight` `/flights`\n\n" +
-          "**Moderation**\n" +
-          "`/warn` `/warnings` `/kick` `/ban`\n\n" +
-          "**General**\n" +
-          "`/ping` `/help`"
-        )
-        .setFooter({ text: "Lufthansa GPT | Airline Management" });
-
-      return interaction.reply({
-        embeds: [embed],
-        ephemeral: true
-      });
-    }
-
-    if (name === "rank") {
-      const user = interaction.options.getUser("member");
-      const member = await interaction.guild.members.fetch(user.id);
-
-      const ranks = member.roles.cache.filter(
-        r => rankIds.includes(r.id)
-      );
-
-      return interaction.reply(
-        `✈️ **${user.username}**\nRank: ${
-          ranks.map(r => r.name).join(", ") || "Unranked"
-        }`
-      );
-    }
-
-    if (["setrank", "promote", "demote"].includes(name)) {
-      const user = interaction.options.getUser("member");
-      const role = interaction.options.getRole("rank");
-
-      if (user.id === interaction.user.id) {
-        return interaction.reply({
-          content: "You cannot change your own rank.",
-          ephemeral: true
-        });
-      }
-
-      const member = await interaction.guild.members.fetch(user.id);
-      await assignRank(member, role);
-
-      return interaction.reply(
-        `✈️ **${user.username}** has been assigned the rank **${role.name}**.`
-      );
-    }
-
-    if (name === "roster") {
-      await interaction.deferReply();
-
-      const members = await interaction.guild.members.fetch();
-
-      const pilots = members.filter(member =>
-        !member.user.bot &&
-        member.roles.cache.some(role => rankIds.includes(role.id))
-      );
-
-      const lines = pilots.map(member => {
-        const rank = member.roles.cache.find(
-          role => rankIds.includes(role.id)
-        );
-
-        return `• ${member.user.username} — **${rank.name}**`;
-      });
-
-      return interaction.editReply(
-        lines.length
-          ? `✈️ **Lufthansa Pilot Roster**\n${lines.slice(0, 40).join("\n")}`
-          : "No ranked pilots found."
-      );
-    }
-
-    if (name === "flight") {
-      const pilot = interaction.options.getString("pilot");
-      const route = interaction.options.getString("route");
-      const aircraft = interaction.options.getString("aircraft");
-
-      data.flights.push({
-        pilot,
-        route,
-        aircraft,
-        registeredBy: interaction.user.tag,
-        date: new Date().toISOString()
-      });
-
-      saveData();
-
-      return interaction.reply(
-        `✈️ **Flight registered!**\n` +
-        `Pilot: ${pilot}\nRoute: ${route}\nAircraft: ${aircraft}`
-      );
-    }
-
-    if (name === "flights") {
-      const recent = data.flights.slice(-15).reverse();
-
-      return interaction.reply(
-        recent.length
-          ? "**✈️ Recent Flights**\n" +
-            recent.map((f, i) =>
-              `${i + 1}. ${f.pilot} | ${f.route} | ${f.aircraft}`
-            ).join("\n")
-          : "No flights registered yet."
-      );
-    }
-
-    if (name === "warn") {
-      const user = interaction.options.getUser("member");
-      const reason = interaction.options.getString("reason");
-
-      data.warnings.push({
-        userId: user.id,
-        reason,
-        moderator: interaction.user.tag,
-        date: new Date().toISOString()
-      });
-
-      saveData();
-
-      return interaction.reply(
-        `⚠️ **${user.username}** received a warning.\nReason: ${reason}`
-      );
-    }
-
-    if (name === "warnings") {
-      const user = interaction.options.getUser("member");
-
-      const list = data.warnings.filter(
-        w => w.userId === user.id
-      );
-
-      return interaction.reply({
-        content: list.length
-          ? `**Warnings for ${user.username}**\n` +
-            list.map((w, i) =>
-              `${i + 1}. ${w.reason} — ${w.moderator}`
-            ).join("\n")
-          : `${user.username} has no recorded warnings.`,
-        ephemeral: true
-      });
-    }
-
-    if (name === "kick" || name === "ban") {
-      const user = interaction.options.getUser("member");
-      const reason = interaction.options.getString("reason");
-
-      if (
-        user.id === interaction.user.id ||
-        user.id === client.user.id
-      ) {
-        return interaction.reply({
-          content: "You cannot target yourself or the bot.",
-          ephemeral: true
-        });
-      }
-
-      const member = await interaction.guild.members.fetch(user.id);
-
-      if (name === "kick") {
-        await member.kick(reason);
-      } else {
-        await member.ban({ reason });
-      }
-
-      return interaction.reply(
-        `🛡️ **${user.username}** was ${name === "kick" ? "kicked" : "banned"}.\nReason: ${reason}`
-      );
-    }
-
-  } catch (error) {
-    console.error(error);
-
-    const message =
-      "Command failed. Check permissions, role hierarchy and Railway logs.";
-
-    if (interaction.deferred || interaction.replied) {
-      return interaction.followUp({
-        content: message,
-        ephemeral: true
-      }).catch(() => {});
-    }
-
-    return interaction.reply({
-      content: message,
-      ephemeral: true
-    }).catch(() => {});
-  }
-});
-
-client.login(TOKEN);
-  
+client.login(process.env.DISCORD_TOKEN);
